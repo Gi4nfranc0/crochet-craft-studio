@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Yarn Ball Circle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28 A26,26 0 1,1 53.9,28 Z" />
+    <path
+        android:strokeColor="#FF3385"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000"
+        android:pathData="M34,42 C40,32 60,32 68,40 M30,52 C42,48 58,58 74,50 M38,66 C46,74 62,70 70,62 M48,28 C52,40 50,60 52,78" />
+    <!-- Crochet Hook -->
+    <path
+        android:strokeColor="#FFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M24,84 L80,28" />
+    <path
+        android:strokeColor="#8E33FF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M24,84 L80,28" />
+    <!-- Hook Tip -->
+    <path
+        android:strokeColor="#8E33FF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M80,28 C83,25 81,22 78,24" />
+</vector>

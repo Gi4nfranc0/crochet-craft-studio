@@ -1,0 +1,6 @@
+{
+  "name": "Crochet Craft Studio",
+  "description": "Interactive crochet studio with HUD stitch counter, pattern round parser, yarn palette themes, stitch dictionary, and project manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
