@@ -51,6 +51,16 @@ enum class CrochetTheme(
         btnShadowColor = Color(0xFF005F99),
         panelBgColor = Color(0xFFF5FAFF),
         cardBorderColor = Color(0xFF61C0FF)
+    ),
+    CHICK(
+        displayName = "Chick",
+        mainColor = Color(0xFFFFD54F),
+        deepColor = Color(0xFFFFA000),
+        shadowColor = Color(0xFFFFECB3),
+        subBgColor = Color(0xFFFFFDE7),
+        btnShadowColor = Color(0xFFC67100),
+        panelBgColor = Color(0xFFFFFDF0),
+        cardBorderColor = Color(0xFFFFD54F)
     );
 
     companion object {

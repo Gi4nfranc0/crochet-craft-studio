@@ -51,6 +51,7 @@ import com.example.data.PatternRoundEntity
 import com.example.data.PatternSectionEntity
 import com.example.model.CrochetTheme
 import com.example.util.SoundManager
+import com.example.util.dashedBorder
 
 @Composable
 fun PatternRoundGrid(
@@ -123,10 +124,12 @@ fun PatternRoundGrid(
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = 4.dp,
+                .dashedBorder(
+                    width = 2.dp,
                     color = theme.mainColor,
-                    shape = RoundedCornerShape(topStart = 0.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
+                    shape = RoundedCornerShape(topStart = 0.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
+                    on = 6.dp,
+                    off = 4.dp
                 )
         ) {
             Column(
@@ -150,7 +153,7 @@ fun PatternRoundGrid(
                             .fillMaxWidth()
                             .height(420.dp)
                     ) {
-                        itemsIndexed(rounds) { index, round ->
+                        itemsIndexed(rounds, key = { _, round -> round.id }) { index, round ->
                             val isHighlighted = round.isHighlighted
                             val isCompleted = round.isCompleted
 
@@ -172,11 +175,11 @@ fun PatternRoundGrid(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(2.5.dp, borderColor, RoundedCornerShape(16.dp))
+                                    .dashedBorder(1.5.dp, borderColor, RoundedCornerShape(16.dp), on = 4.dp, off = 3.dp)
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         SoundManager.triggerHapticVibration(context, 20L)
-                                        SoundManager.playHover()
+                                        SoundManager.playHover(context)
                                         onToggleHighlight(round)
                                     }
                                     .testTag("pattern_card_${round.id}")

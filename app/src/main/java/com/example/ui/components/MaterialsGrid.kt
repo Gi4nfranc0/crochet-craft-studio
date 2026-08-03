@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,12 +38,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.CrochetTheme
+import com.example.util.dashedBorder
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MaterialsGrid(
     theme: CrochetTheme,
     materials: List<String>,
+    checkedMaterials: Set<Int>,
+    onToggleMaterial: (Int) -> Unit,
     onAddMaterial: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -55,7 +59,7 @@ fun MaterialsGrid(
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = modifier
             .fillMaxWidth()
-            .border(3.5.dp, theme.mainColor, RoundedCornerShape(20.dp))
+            .dashedBorder(2.5.dp, theme.mainColor, RoundedCornerShape(20.dp), on = 6.dp, off = 4.dp)
     ) {
         Column(
             modifier = Modifier
@@ -127,24 +131,34 @@ fun MaterialsGrid(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                materials.forEach { item ->
+                materials.forEachIndexed { index, item ->
+                    val isChecked = checkedMaterials.contains(index)
                     Card(
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isChecked) Color.LightGray.copy(alpha = 0.2f) else Color.White
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (isChecked) 0.dp else 2.dp),
                         modifier = Modifier
-                            .border(2.5.dp, theme.subBgColor, RoundedCornerShape(14.dp))
+                            .border(
+                                width = 2.5.dp, 
+                                color = if (isChecked) Color.Transparent else theme.subBgColor, 
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onToggleMaterial(index) }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Text(text = "🧶 ", fontSize = 14.sp)
+                            val emoji = if (item.isNotEmpty() && item[0].isSurrogate()) "" else "🧶 "
+                            Text(text = emoji, fontSize = 14.sp)
                             Text(
                                 text = item,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF5C2640)
+                                color = if (isChecked) Color.Gray.copy(alpha = 0.6f) else Color(0xFF5C2640),
+                                textDecoration = if (isChecked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
                             )
                         }
                     }

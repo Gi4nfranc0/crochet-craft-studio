@@ -1,6 +1,11 @@
 package com.example.ui.components
 
-import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,16 +13,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,20 +73,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.CrochetProjectEntity
 import com.example.model.CrochetTheme
 import com.example.model.PresetPattern
 import com.example.model.SamplePatterns
 import com.example.util.SoundManager
+import com.example.util.dashedBorder
 
 @Composable
 fun HubPanel(
@@ -95,10 +111,7 @@ fun HubPanel(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Activos, 1 = Archivados
-    var videoSearchUrl by remember { mutableStateOf("") }
-    val clipboardManager = LocalClipboardManager.current
-    val context = LocalContext.current
-    val view = LocalView.current
+    var showNewProjectDialog by remember { mutableStateOf(false) }
 
     val activeProjects = remember(projects) {
         projects.filter { it.status != "ARCHIVED" }
@@ -109,250 +122,61 @@ fun HubPanel(
 
     val displayProjects = if (selectedTab == 0) activeProjects else archivedProjects
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Main Modern Glassy Panel Container
-        Card(
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = theme.panelBgColor.copy(alpha = 0.90f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(2.5.dp, theme.mainColor.copy(alpha = 0.7f), RoundedCornerShape(26.dp))
-        ) {
-            Column(
+        // 0. Hero Logo Section (Centered in the upper space)
+        item {
+            Box(
+                modifier = Modifier
+                    .fillParentMaxHeight(0.38f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                HeroLogo(theme = theme)
+            }
+        }
+
+        // 1. "Start New Project +" Button
+        item {
+            Button(
+                onClick = { showNewProjectDialog = true },
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = theme.deepColor,
+                    contentColor = Color.White
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .height(64.dp)
+                    .padding(horizontal = 16.dp)
+                    .border(2.dp, Color.White, RoundedCornerShape(20.dp))
+                    .testTag("btn_start_new_project")
             ) {
-                // Section Title: Quick Actions Grid
-                Text(
-                    text = "✨ Reconocimiento de Patrones IA ✨",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = theme.deepColor
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // 1. YouTube & TikTok Video Link Search Bar Card
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = theme.subBgColor.copy(alpha = 0.95f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(2.dp, theme.deepColor, RoundedCornerShape(22.dp))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(theme.mainColor, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.OndemandVideo,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "Pegar Enlace de Video (YouTube / TikTok)",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = theme.deepColor
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = theme.deepColor,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "Reconocimiento multimodal de voz, pantalla y traducción al español",
-                                    fontSize = 10.sp,
-                                    color = Color.DarkGray
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Interactive Search Bar Input
-                        OutlinedTextField(
-                            value = videoSearchUrl,
-                            onValueChange = { videoSearchUrl = it },
-                            placeholder = { Text("Ej: https://youtube.com/watch?v=... o TikTok", fontSize = 12.sp) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Link,
-                                    contentDescription = null,
-                                    tint = theme.deepColor
-                                )
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        clipboardManager.getText()?.text?.let { pastedText ->
-                                            if (pastedText.isNotBlank()) {
-                                                videoSearchUrl = pastedText
-                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                SoundManager.triggerHapticVibration(context, 15L)
-                                                SoundManager.playCozyPop()
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentPaste,
-                                        contentDescription = "Pegar Enlace",
-                                        tint = theme.deepColor
-                                    )
-                                }
-                            },
-                            singleLine = true,
-                            enabled = !isAnalyzingVideo,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White.copy(alpha = 0.9f),
-                                focusedBorderColor = theme.deepColor,
-                                unfocusedBorderColor = theme.mainColor
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_video_search_url")
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        if (isAnalyzingVideo) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 6.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(
-                                    color = theme.deepColor,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Analizando audio, video y traduciendo... ✨",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = theme.deepColor
-                                )
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    if (videoSearchUrl.isNotBlank()) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                                        SoundManager.triggerHapticVibration(context, 30L)
-                                        SoundManager.playConfirm()
-                                        onAnalyzeVideo(videoSearchUrl)
-                                    }
-                                },
-                                enabled = videoSearchUrl.isNotBlank(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = theme.deepColor,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(42.dp)
-                                    .testTag("btn_search_analyze_video")
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Analizar Video con IA ⚡", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                }
-                            }
-                        }
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome, 
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "EMPEZAR NUEVO PROYECTO +", 
+                        fontWeight = FontWeight.ExtraBold, 
+                        fontSize = 16.sp,
+                        letterSpacing = 0.5.sp
+                    )
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 2. Open Local Video or Document PDF File Card
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.95f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.8.dp, theme.mainColor, RoundedCornerShape(20.dp))
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            SoundManager.triggerHapticVibration(context, 20L)
-                            onOpenFilePicker()
-                        }
-                        .testTag("btn_select_file")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(theme.subBgColor, CircleShape)
-                                .border(1.dp, theme.mainColor, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FolderOpen,
-                                contentDescription = null,
-                                tint = theme.deepColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Abrir PDF o Video Local",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = theme.deepColor
-                            )
-                            Text(
-                                text = "Importa archivos locales (.mp4, .pdf, .txt, imágenes)",
-                                fontSize = 11.sp,
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                // Presets sample carousel
+        // 2. Presets section
+        item {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "🌸 Plantillas de Ejemplo Rápidas 🌸",
                     fontWeight = FontWeight.Bold,
@@ -366,14 +190,14 @@ fun HubPanel(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(SamplePatterns.samples) { sample ->
+                    items(SamplePatterns.samples, key = { it.title }) { sample ->
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.9f)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier
                                 .width(180.dp)
-                                .border(1.8.dp, theme.mainColor, RoundedCornerShape(18.dp))
+                                .dashedBorder(1.2.dp, theme.mainColor, RoundedCornerShape(18.dp), on = 3.dp, off = 3.dp)
                                 .clickable {
                                     val matchedProject = projects.find { it.title == sample.title }
                                     if (matchedProject != null) {
@@ -400,10 +224,12 @@ fun HubPanel(
                         }
                     }
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Header section & Tabs for Active vs Archived Patterns
+        // 3. Tabs & Filters Header
+        item {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -455,94 +281,324 @@ fun HubPanel(
                         color = Color.Gray
                     )
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (displayProjects.isEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.8f)),
+        // 4. Projects List
+        if (displayProjects.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.8f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .border(1.5.dp, theme.mainColor.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.5.dp, theme.mainColor.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = if (selectedTab == 0) "🧶 No hay patrones recientes o activos 🧶" else "📦 No hay patrones archivados",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = theme.deepColor
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (selectedTab == 0)
-                                    "Tu sección de recientes está vacía. Pega un enlace de YouTube/TikTok arriba o abre un PDF para extraer tu primer patrón ✨"
-                                else
-                                    "Los patrones que decidas guardar o archivar aparecerán aquí.",
-                                fontSize = 11.sp,
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        Text(
+                            text = if (selectedTab == 0) "🧶 No hay patrones recientes o activos 🧶" else "📦 No hay patrones archivados",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = theme.deepColor
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (selectedTab == 0)
+                                "Tu sección de recientes está vacía. ¡Empieza un nuevo proyecto arriba! ✨"
+                            else
+                                "Los patrones que decidas guardar o archivar aparecerán aquí.",
+                            fontSize = 11.sp,
+                            color = Color.Gray,
+                            textAlign = TextAlign.Center
+                        )
                     }
-                } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                }
+            }
+        } else {
+            itemsIndexed(displayProjects, key = { _, item -> item.id }) { index, item ->
+                val isMostRecent = index == 0 && selectedTab == 0
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SwipeableProjectCard(
+                        item = item,
+                        isMostRecent = isMostRecent,
+                        theme = theme,
+                        onOpenProject = onOpenProject,
+                        onDeleteProject = onDeleteProject,
+                        onUpdateProjectStatus = onUpdateProjectStatus,
+                        onArchiveProject = onArchiveProject
+                    )
+                }
+            }
+        }
+
+        // 5. Dictionary Button
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .border(1.8.dp, theme.mainColor, RoundedCornerShape(20.dp))
+            ) {
+                OutlinedButton(
+                    onClick = onOpenStitchDictionaryClick,
+                    shape = RoundedCornerShape(20.dp),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(width = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(2.dp)
+                        .testTag("btn_stitch_dictionary")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     ) {
-                        displayProjects.forEachIndexed { index, item ->
-                            val isMostRecent = index == 0 && selectedTab == 0
-                            SwipeableProjectCard(
-                                item = item,
-                                isMostRecent = isMostRecent,
-                                theme = theme,
-                                onOpenProject = onOpenProject,
-                                onDeleteProject = onDeleteProject,
-                                onUpdateProjectStatus = onUpdateProjectStatus,
-                                onArchiveProject = onArchiveProject
-                            )
+                        Icon(Icons.Default.Book, contentDescription = "Guía", tint = theme.deepColor)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "📖 DICCIONARIO Y GUÍA DE PUNTOS",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = theme.deepColor
+                        )
+                    }
+                }
+            }
+        }
+
+        // Extra padding at bottom
+        item {
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+    if (showNewProjectDialog) {
+        NewProjectDialog(
+            theme = theme,
+            onDismiss = { showNewProjectDialog = false },
+            onOpenFilePicker = { 
+                showNewProjectDialog = false
+                onOpenFilePicker() 
+            },
+            onAnalyzeVideo = { url ->
+                showNewProjectDialog = false
+                onAnalyzeVideo(url)
+            }
+        )
+    }
+}
+
+@Composable
+fun HeroLogo(theme: CrochetTheme) {
+    val infiniteTransition = rememberInfiniteTransition(label = "hero_logo_anim")
+    val floatAnim by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_float"
+    )
+
+    val logoText = "Crochet Studio"
+    val textStyle = TextStyle(
+        fontFamily = FontFamily.Cursive,
+        fontWeight = FontWeight.Black,
+        fontSize = 46.sp,
+        textAlign = TextAlign.Center
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.graphicsLayer { translationY = floatAnim }
+    ) {
+        // Large contoured Flower
+        Box(contentAlignment = Alignment.Center) {
+            // Glow/Shadow layer
+            Text(
+                text = "🌸",
+                fontSize = 110.sp,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = theme.mainColor.copy(alpha = 0.4f),
+                        blurRadius = 30f
+                    )
+                )
+            )
+            // Contour layer (8 directions for a thick outline)
+            val contourOffset = 3.dp
+            listOf(
+                Offset(-1f, -1f), Offset(1f, -1f), Offset(-1f, 1f), Offset(1f, 1f),
+                Offset(0f, -1f), Offset(0f, 1f), Offset(-1f, 0f), Offset(1f, 0f)
+            ).forEach { offset ->
+                Text(
+                    text = "🌸",
+                    fontSize = 106.sp,
+                    color = Color.White,
+                    modifier = Modifier.offset(
+                        x = (offset.x * contourOffset.value).dp,
+                        y = (offset.y * contourOffset.value).dp
+                    )
+                )
+            }
+            // Main emoji
+            Text(text = "🌸", fontSize = 100.sp)
+        }
+
+        Spacer(modifier = Modifier.height(0.dp))
+
+        // Contoured Text
+        Box(contentAlignment = Alignment.Center) {
+            // White outline contour (8 directions)
+            val textContourOffset = 2.dp
+            listOf(
+                Offset(-1f, -1f), Offset(1f, -1f), Offset(-1f, 1f), Offset(1f, 1f),
+                Offset(0f, -1f), Offset(0f, 1f), Offset(-1f, 0f), Offset(1f, 0f)
+            ).forEach { offset ->
+                Text(
+                    text = logoText,
+                    style = textStyle.copy(color = Color.White),
+                    modifier = Modifier.offset(
+                        x = (offset.x * textContourOffset.value).dp,
+                        y = (offset.y * textContourOffset.value).dp
+                    )
+                )
+            }
+            
+            // Main color text
+            Text(
+                text = logoText,
+                style = textStyle.copy(
+                    color = theme.deepColor,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.05f),
+                        offset = Offset(0f, 4f),
+                        blurRadius = 4f
+                    )
+                )
+            )
+        }
+    }
+}
+
+@Composable
+fun NewProjectDialog(
+    theme: CrochetTheme,
+    onDismiss: () -> Unit,
+    onOpenFilePicker: () -> Unit,
+    onAnalyzeVideo: (String) -> Unit
+) {
+    var videoSearchUrl by remember { mutableStateOf("") }
+    val clipboardManager = LocalClipboardManager.current
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = theme.panelBgColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .border(3.dp, theme.mainColor, RoundedCornerShape(28.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "✨ Nuevo Proyecto ✨",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    color = theme.deepColor,
+                    textAlign = TextAlign.Center
+                )
+                
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Option 1: File Picker
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenFilePicker() }
+                        .border(1.5.dp, theme.mainColor.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = theme.deepColor)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("Abrir Archivo Local", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("PDF, Imágenes, Video, TXT", fontSize = 11.sp, color = Color.Gray)
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Text("— O PEGAR ENLACE —", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Diccionario y Guia de Puntos moved to the VERY END
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.8.dp, theme.mainColor, RoundedCornerShape(20.dp))
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenStitchDictionaryClick,
-                        shape = RoundedCornerShape(20.dp),
-                        border = ButtonDefaults.outlinedButtonBorder.copy(width = 0.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(2.dp)
-                            .testTag("btn_stitch_dictionary")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                // Option 2: URL Input
+                OutlinedTextField(
+                    value = videoSearchUrl,
+                    onValueChange = { videoSearchUrl = it },
+                    placeholder = { Text("YouTube / TikTok / URL", fontSize = 12.sp) },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                clipboardManager.getText()?.text?.let { pastedText ->
+                                    if (pastedText.isNotBlank()) {
+                                        videoSearchUrl = pastedText
+                                        SoundManager.playCozyPop()
+                                    }
+                                }
+                            }
                         ) {
-                            Icon(Icons.Default.Book, contentDescription = "Guía", tint = theme.deepColor)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "📖 DICCIONARIO Y GUÍA DE PUNTOS",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = theme.deepColor
-                            )
+                            Icon(Icons.Default.ContentPaste, contentDescription = "Pegar", tint = theme.deepColor)
                         }
-                    }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White,
+                        focusedBorderColor = theme.deepColor,
+                        unfocusedBorderColor = theme.mainColor
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = { if (videoSearchUrl.isNotBlank()) onAnalyzeVideo(videoSearchUrl) },
+                    enabled = videoSearchUrl.isNotBlank(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = theme.deepColor),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("ANALIZAR CON IA ⚡", fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar", color = Color.Gray, fontSize = 12.sp)
                 }
             }
         }

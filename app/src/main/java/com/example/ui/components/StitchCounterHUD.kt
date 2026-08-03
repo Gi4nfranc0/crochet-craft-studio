@@ -93,7 +93,7 @@ fun StitchCounterHUD(
                         bgColor = theme.deepColor,
                         vibrationMs = 20L,
                         onClick = {
-                            SoundManager.playWoodenClick()
+                            SoundManager.playCounterClick(context)
                             onUpdateCounter(1)
                         },
                         modifier = Modifier.weight(1f).testTag("btn_count_plus_1")
@@ -103,7 +103,7 @@ fun StitchCounterHUD(
                         bgColor = theme.deepColor,
                         vibrationMs = 35L,
                         onClick = {
-                            SoundManager.playWoodenClick()
+                            SoundManager.playCounterClick(context)
                             onUpdateCounter(10)
                         },
                         modifier = Modifier.weight(1f).testTag("btn_count_plus_10")
@@ -113,7 +113,7 @@ fun StitchCounterHUD(
                         bgColor = Color(0xFFFF9F1A),
                         vibrationMs = 45L,
                         onClick = {
-                            SoundManager.playCozyPop()
+                            SoundManager.playConfirm(context)
                             onUpdateCounter("R")
                         },
                         modifier = Modifier.weight(1f).testTag("btn_count_reset")
@@ -149,7 +149,7 @@ fun StitchCounterHUD(
                         bgColor = Color(0xFF8E33FF),
                         vibrationMs = 50L,
                         onClick = {
-                            SoundManager.playConfirm()
+                            SoundManager.playConfirm(context)
                             onSaveToMemory()
                         },
                         modifier = Modifier.weight(1f).testTag("btn_count_save_memory")

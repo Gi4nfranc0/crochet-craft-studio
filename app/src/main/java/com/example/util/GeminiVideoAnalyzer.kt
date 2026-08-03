@@ -12,16 +12,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
+ * Instruction unit from Gemini.
+ */
+data class GeminiInstruction(val text: String, val code: String)
+
+/**
  * Result of a Gemini analysis attempt.
- *
- * `success = false` means the caller MUST show the user an honest
- * "no se pudo extraer" state — never render materials/rawPatternText as if
- * they were real extracted content when success is false.
  */
 data class VideoAnalysisResult(
     val title: String,
-    val materialsText: String,
-    val rawPatternText: String,
+    val materials: List<String>,
+    val sections: Map<String, List<GeminiInstruction>>,
     val sourceUrl: String,
     val success: Boolean,
     val errorMessage: String? = null
@@ -30,52 +31,47 @@ data class VideoAnalysisResult(
 object GeminiVideoAnalyzer {
 
     private const val TAG = "GeminiVideoAnalyzer"
-    private const val MODEL = "gemini-2.5-flash"
+    private const val MODEL = "gemini-3.6-flash"
+    private const val APP_VERSION = "v1.1.0"
 
-    // Conservative cap for inline (base64) uploads. Gemini's generateContent
-    // request body has an overall size ceiling; large audio/video files need
-    // the resumable Files API, which isn't implemented here since it needs a
-    // stateful multi-request upload flow. If a file is bigger than this we
-    // fail honestly instead of silently truncating/guessing.
     private const val MAX_INLINE_BYTES = 15 * 1024 * 1024 // 15 MB
 
     private val SYSTEM_INSTRUCTIONS = """
-        Eres un experto instructor de crochet y amigurumi con capacidad de reconocimiento multimodal
-        (OCR de texto en pantalla, transcripción de audio/voz, lectura de subtítulos y documentos).
+        Eres un motor de Inteligencia Artificial especializado en RECONOCIMIENTO Y EXTRACCIÓN MULTIMODAL DE ALTA FIDELIDAD para patrones de crochet y amigurumi en ESPAÑOL.
 
         REGLAS ABSOLUTAS Y CRÍTICAS:
-        1. PROHIBIDO INVENTAR O ADIVINAR:
-           - Extrae ÚNICAMENTE la información verdaderamente presente en el archivo/URL/texto recibido.
-           - NO agregues materiales genéricos (ganchillo, relleno, hilo) a menos que se muestren
-             explícitamente en el contenido o se mencionen en las notas del usuario.
-           - NO inventes rondas ni pasos que no existan en el contenido original.
-        2. Si no hay materiales explícitos, el campo "materials" debe quedar como cadena vacía —
-           NUNCA rellenar con "materiales típicos" por defecto.
-        3. Si el contenido no tiene suficiente información para extraer un patrón real, responde con
-           "success": false y explica brevemente por qué en "errorMessage" (ej: "El video no muestra
-           ni menciona materiales ni pasos de tejido"). NO simules un resultado exitoso con datos de
-           relleno.
-        4. TRADUCCIÓN AUTOMÁTICA Y FIDELIDAD AL ESPAÑOL ESTÁNDAR DE CROCHET:
-           Si el contenido está en inglés u otro idioma, tradúcelo fielmente al español técnico:
-           - Single Crochet (sc) -> pb (punto bajo)
-           - Increase (inc) -> aum (aumento)
-           - Decrease (dec / sc2tog) -> dism (disminución)
-           - Chain (ch) -> cad (cadeneta)
-           - Half Double Crochet (hdc) -> mpa (medio punto alto / medio vareta)
-           - Double Crochet (dc) -> pa (punto alto / vareta)
-           - Slip Stitch (sl st) -> pd (punto deslizado / enano)
-           - Magic Ring (mr) -> am (anillo mágico)
-        5. Organiza la respuesta en secciones verdaderas encontradas (ej: flor, petalos, base, tallo,
-           o rondas numeradas secuencialmente).
+        1. PROHIBIDO INVENTAR O ADIVINAR: Extrae ÚNICAMENTE la información verdaderamente presente.
+        2. DETECCIÓN MULTIMODAL AVANZADA: Examina texto en pantalla (OCR), audio, voz y subtítulos.
+        3. TRADUCCIÓN TÉCNICA AL ESPAÑOL: Traduce fielmente todo el contenido detectado al español técnico estándar.
 
-        Responde ÚNICAMENTE con un objeto JSON válido (sin comillas triples), con esta estructura:
+        FORMATO DE SALIDA (EXCLUSIVAMENTE JSON VÁLIDO):
         {
           "success": true|false,
-          "title": "Nombre exacto del proyecto analizado",
-          "materials": "Lista de materiales real detectada, o cadena vacía si no hay ninguno explícito",
-          "patternText": "seccion_o_parte:\n1. [instrucción real 1]\n2. [instrucción real 2]",
-          "errorMessage": "Solo si success es false: explicación breve y honesta de por qué no se pudo extraer"
+          "title": "Título corto del proyecto",
+          "detectedLanguage": "Idioma detectado",
+          "materials": ["🧶 Lana amarilla", "📍 Marcador de puntos", "✂️ Tijeras"],
+          "sections": {
+            "Nombre de Pieza (ej: Cabeza)": [
+              { "text": "Ronda 1: 6 pb en AM", "code": "AM" },
+              { "text": "Ronda 2: 6 aum (12)", "code": "AUM" }
+            ]
+          },
+          "errorMessage": "Si success es false, explica por qué"
         }
+
+        REGLAS DE MATERIALES:
+        - Incluye siempre un emoji descriptivo al inicio de cada material detectado (ej: 🧶 para lanas, 🪡 para agujas, 👀 para ojos de seguridad, ☁️ para relleno).
+
+        REGLAS DE SECCIONES:
+        - Detecta palabras clave entre guiones (ej: -cuerpo-, -brazos-, -CABEZA-) o con mayúsculas/negrita como títulos de SECCIONES.
+        - Estas palabras clave NUNCA deben ser instrucciones de una sola línea, sino el nombre de una nueva sección.
+        - Si detectas un encabezado de pieza, inicia una nueva llave en el objeto "sections" y agrupa todas las rondas siguientes allí hasta encontrar otro encabezado.
+
+        Códigos permitidos para "code": "AM", "PB", "AUM", "DISM", "CAD", "PMA", "PA", "PR".
+
+        REGLAS DE EMOJIS:
+        - Cada instrucción en "sections" debe comenzar con un emoji que represente la acción (ej: 🌀 para AM, 🧶 para PB, ➕ para AUM, ➖ para DISM, 🔗 para CAD, 📍 para marcar).
+        Si no hay información suficiente, responde con success: false.
     """.trimIndent()
 
     private fun getApiKey(): String = try {
@@ -88,37 +84,12 @@ object GeminiVideoAnalyzer {
     private fun isYouTubeUrl(input: String) =
         input.contains("youtube.com", ignoreCase = true) || input.contains("youtu.be", ignoreCase = true)
 
-    private fun isTikTokUrl(input: String) =
-        input.contains("tiktok.com", ignoreCase = true)
-
-    /**
-     * Analyzes a pasted URL or raw text (used by AnalyzeVideoDialog).
-     * For YouTube URLs, sends the URL natively to Gemini via fileData so it
-     * can watch the actual video (screen text, voice, subtitles).
-     * TikTok URLs are NOT natively supported by Gemini and this app has no
-     * server-side downloader (yt-dlp) available on-device, so we fail
-     * honestly rather than guess from the link text alone.
-     */
     suspend fun analyzeVideoInput(
         inputUrlOrText: String,
         additionalNotes: String
     ): VideoAnalysisResult = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
-        if (apiKey.isBlank() || apiKey.contains("MY_GEMINI_API_KEY")) {
-            return@withContext honestFailure(
-                inputUrlOrText,
-                "No hay una API key de Gemini configurada. Configúrala en tu archivo .env (GEMINI_API_KEY) para poder analizar contenido real."
-            )
-        }
-
-        if (isTikTokUrl(inputUrlOrText)) {
-            return@withContext honestFailure(
-                inputUrlOrText,
-                "Los enlaces de TikTok no son compatibles de forma nativa con Gemini y esta app no tiene un " +
-                    "servicio de descarga configurado. Prueba pegando el texto del patrón directamente, o usa " +
-                    "un enlace de YouTube."
-            )
-        }
+        if (apiKey.isBlank()) return@withContext honestFailure(inputUrlOrText, "No API key configured.")
 
         val parts = JSONArray()
         if (isYouTubeUrl(inputUrlOrText)) {
@@ -127,28 +98,17 @@ object GeminiVideoAnalyzer {
                     put("fileUri", inputUrlOrText)
                 })
             })
-            parts.put(textPart("NOTAS / INDICACIONES ADICIONALES DEL USUARIO: $additionalNotes"))
+            parts.put(textPart("[ANÁLISIS NATIVO DE VIDEO DE YOUTUBE - $inputUrlOrText] Reconstruye el patrón completo en español."))
         } else {
-            parts.put(textPart(
-                "TEXTO O ENLACE A ANALIZAR: $inputUrlOrText\nNOTAS / INDICACIONES ADICIONALES: $additionalNotes"
-            ))
+            parts.put(textPart("TEXTO O ENLACE: $inputUrlOrText"))
         }
+        parts.put(textPart("NOTAS ADICIONALES: $additionalNotes"))
 
-        try {
-            val jsonResult = callGeminiApi(apiKey, parts)
-            parseGeminiJson(jsonResult, inputUrlOrText)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error calling Gemini API: ${e.message}", e)
-            honestFailure(inputUrlOrText, "Error al contactar la API de Gemini: ${e.message}")
-        }
+        var errorMsg: String? = null
+        val jsonResult = callGeminiApi(apiKey, parts) { errorMsg = it }
+        parseGeminiJson(jsonResult, inputUrlOrText, errorMsg)
     }
 
-    /**
-     * Analyzes a locally-picked file (image, PDF, audio, or video) by its
-     * raw bytes and MIME type — used when importing from the device file
-     * picker. Sends the bytes as inlineData so Gemini does real OCR/audio
-     * transcription/video analysis on the actual file content.
-     */
     suspend fun analyzeFile(
         bytes: ByteArray,
         mimeType: String,
@@ -156,20 +116,10 @@ object GeminiVideoAnalyzer {
         additionalNotes: String
     ): VideoAnalysisResult = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
-        if (apiKey.isBlank() || apiKey.contains("MY_GEMINI_API_KEY")) {
-            return@withContext honestFailure(
-                fileName,
-                "No hay una API key de Gemini configurada. Configúrala en tu archivo .env (GEMINI_API_KEY) para poder analizar contenido real."
-            )
-        }
+        if (apiKey.isBlank()) return@withContext honestFailure(fileName, "No API key configured.")
 
         if (bytes.size > MAX_INLINE_BYTES) {
-            return@withContext honestFailure(
-                fileName,
-                "El archivo ($fileName) pesa ${bytes.size / (1024 * 1024)}MB, más del límite de " +
-                    "${MAX_INLINE_BYTES / (1024 * 1024)}MB soportado para análisis directo en esta app. " +
-                    "Prueba con un archivo más liviano o un enlace de YouTube."
-            )
+            return@withContext honestFailure(fileName, "Archivo demasiado grande (>15MB).")
         }
 
         val base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP)
@@ -180,66 +130,78 @@ object GeminiVideoAnalyzer {
                     put("data", base64Data)
                 })
             })
-            put(textPart("NOMBRE DE ARCHIVO: $fileName\nNOTAS / INDICACIONES ADICIONALES: $additionalNotes"))
+            put(textPart("[ANÁLISIS MULTIMODAL DE ARCHIVO - $fileName] Realiza OCR y traducción al español."))
+            put(textPart("NOTAS: $additionalNotes"))
         }
 
-        try {
-            val jsonResult = callGeminiApi(apiKey, parts)
-            parseGeminiJson(jsonResult, fileName)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error calling Gemini API for file $fileName: ${e.message}", e)
-            honestFailure(fileName, "Error al contactar la API de Gemini: ${e.message}")
-        }
+        var errorMsg: String? = null
+        val jsonResult = callGeminiApi(apiKey, parts) { errorMsg = it }
+        parseGeminiJson(jsonResult, fileName, errorMsg)
     }
 
-    /** Analyzes plain pasted text (e.g. a .txt file's contents). */
     suspend fun analyzeText(
         rawText: String,
         sourceName: String,
         additionalNotes: String
     ): VideoAnalysisResult = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
-        if (apiKey.isBlank() || apiKey.contains("MY_GEMINI_API_KEY")) {
-            return@withContext honestFailure(
-                sourceName,
-                "No hay una API key de Gemini configurada. Configúrala en tu archivo .env (GEMINI_API_KEY) para poder analizar contenido real."
-            )
-        }
+        if (apiKey.isBlank()) return@withContext honestFailure(sourceName, "No API key configured.")
 
         val parts = JSONArray().apply {
-            put(textPart("CONTENIDO DEL ARCHIVO ($sourceName):\n$rawText\n\nNOTAS ADICIONALES: $additionalNotes"))
+            put(textPart("CONTENIDO: $rawText\nNOTAS: $additionalNotes"))
         }
 
-        try {
-            val jsonResult = callGeminiApi(apiKey, parts)
-            parseGeminiJson(jsonResult, sourceName)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error calling Gemini API for text $sourceName: ${e.message}", e)
-            honestFailure(sourceName, "Error al contactar la API de Gemini: ${e.message}")
-        }
+        var errorMsg: String? = null
+        val jsonResult = callGeminiApi(apiKey, parts) { errorMsg = it }
+        parseGeminiJson(jsonResult, sourceName, errorMsg)
     }
 
     private fun textPart(text: String): JSONObject = JSONObject().apply { put("text", text) }
 
-    private fun parseGeminiJson(jsonResult: JSONObject?, source: String): VideoAnalysisResult {
+    private fun parseGeminiJson(jsonResult: JSONObject?, source: String, lastError: String?): VideoAnalysisResult {
         if (jsonResult == null) {
-            return honestFailure(source, "Gemini no devolvió una respuesta válida.")
+            return honestFailure(source, "[$APP_VERSION] " + (lastError ?: "Gemini no devolvió una respuesta válida."))
         }
         val success = jsonResult.optBoolean("success", true)
         if (!success) {
-            return honestFailure(
-                source,
-                jsonResult.optString("errorMessage", "No se pudo extraer un patrón real del contenido.")
-            )
+            return honestFailure(source, "[$APP_VERSION] " + jsonResult.optString("errorMessage", "Error en el análisis."))
         }
-        val patternText = jsonResult.optString("patternText", "")
-        if (patternText.isBlank()) {
-            return honestFailure(source, "Gemini no encontró pasos de patrón reales en el contenido.")
+
+        val materials = mutableListOf<String>()
+        val materialsJson = jsonResult.optJSONArray("materials")
+        if (materialsJson != null) {
+            for (i in 0 until materialsJson.length()) {
+                materials.add(materialsJson.optString(i))
+            }
         }
+
+        val sections = mutableMapOf<String, List<GeminiInstruction>>()
+        val sectionsJson = jsonResult.optJSONObject("sections")
+        if (sectionsJson != null) {
+            val keys = sectionsJson.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val instructionsJson = sectionsJson.optJSONArray(key)
+                if (instructionsJson != null) {
+                    val instructions = mutableListOf<GeminiInstruction>()
+                    for (i in 0 until instructionsJson.length()) {
+                        val inst = instructionsJson.optJSONObject(i)
+                        if (inst != null) {
+                            instructions.add(GeminiInstruction(
+                                text = inst.optString("text"),
+                                code = inst.optString("code", "PB")
+                            ))
+                        }
+                    }
+                    sections[key] = instructions
+                }
+            }
+        }
+
         return VideoAnalysisResult(
             title = jsonResult.optString("title", "Patrón Analizado"),
-            materialsText = jsonResult.optString("materials", ""),
-            rawPatternText = patternText,
+            materials = materials,
+            sections = sections,
             sourceUrl = source,
             success = true
         )
@@ -247,61 +209,74 @@ object GeminiVideoAnalyzer {
 
     private fun honestFailure(source: String, message: String): VideoAnalysisResult = VideoAnalysisResult(
         title = "No se pudo extraer",
-        materialsText = "",
-        rawPatternText = "",
+        materials = emptyList(),
+        sections = emptyMap(),
         sourceUrl = source,
         success = false,
         errorMessage = message
     )
 
-    private fun callGeminiApi(apiKey: String, parts: JSONArray): JSONObject? {
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent?key=$apiKey"
-        val url = URL(endpoint)
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            doOutput = true
-            connectTimeout = 60000
-            readTimeout = 60000
-        }
-
-        val requestBody = JSONObject().apply {
-            put("systemInstruction", JSONObject().apply {
-                put("parts", JSONArray().apply { put(textPart(SYSTEM_INSTRUCTIONS)) })
-            })
-            put("contents", JSONArray().apply {
-                put(JSONObject().apply { put("parts", parts) })
-            })
-            put("generationConfig", JSONObject().apply {
-                put("responseMimeType", "application/json")
-                put("temperature", 0.2)
-            })
-        }
-
-        OutputStreamWriter(connection.outputStream, "UTF-8").use { writer ->
-            writer.write(requestBody.toString())
-            writer.flush()
-        }
-
-        val responseCode = connection.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-            val responseJson = JSONObject(responseText)
-            val candidates = responseJson.optJSONArray("candidates")
-            if (candidates != null && candidates.length() > 0) {
-                val content = candidates.getJSONObject(0).optJSONObject("content")
-                val responseParts = content?.optJSONArray("parts")
-                if (responseParts != null && responseParts.length() > 0) {
-                    val rawText = responseParts.getJSONObject(0).optString("text", "")
-                    val cleanJson = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-                    return JSONObject(cleanJson)
-                }
+    private fun callGeminiApi(apiKey: String, parts: JSONArray, onError: (String) -> Unit): JSONObject? {
+        val apiVersion = "v1beta" 
+        val endpoint = "https://generativelanguage.googleapis.com/$apiVersion/models/$MODEL:generateContent?key=$apiKey"
+        
+        try {
+            val url = URL(endpoint)
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                doOutput = true
+                connectTimeout = 45000
+                readTimeout = 45000
             }
-        } else {
-            val errorBody = try {
-                connection.errorStream?.bufferedReader()?.use { it.readText() }
-            } catch (e: Exception) { null }
-            Log.w(TAG, "Gemini API HTTP Error Code: $responseCode, body: $errorBody")
+
+            val requestBody = JSONObject().apply {
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().apply { put(textPart(SYSTEM_INSTRUCTIONS)) })
+                })
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply { put("parts", parts) })
+                })
+                put("generationConfig", JSONObject().apply {
+                    put("responseMimeType", "application/json")
+                    put("temperature", 0.1)
+                })
+            }
+
+            OutputStreamWriter(connection.outputStream, "UTF-8").use { writer ->
+                writer.write(requestBody.toString())
+                writer.flush()
+            }
+
+            val responseCode = connection.responseCode
+            if (responseCode == HttpURLConnection.HTTP_OK) {
+                val responseText = connection.inputStream.bufferedReader().use { it.readText() }
+                val responseJson = JSONObject(responseText)
+                val candidates = responseJson.optJSONArray("candidates")
+                if (candidates != null && candidates.length() > 0) {
+                    val firstCandidate = candidates.getJSONObject(0)
+                    val content = firstCandidate.optJSONObject("content")
+                    val responseParts = content?.optJSONArray("parts")
+                    if (responseParts != null && responseParts.length() > 0) {
+                        val rawText = responseParts.getJSONObject(0).optString("text", "")
+                        val cleanJson = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                        return JSONObject(cleanJson)
+                    }
+                }
+                onError("Sin respuesta válida.")
+            } else {
+                val errorBody = try {
+                    connection.errorStream?.bufferedReader()?.use { it.readText() }
+                } catch (e: Exception) { null }
+                Log.w(TAG, "HTTP $responseCode: $errorBody")
+                
+                val errorJson = errorBody?.let { try { JSONObject(it) } catch(e: Exception) { null } }
+                val message = errorJson?.optJSONObject("error")?.optString("message") ?: "Error $responseCode"
+                onError("[$MODEL $apiVersion] $message")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error: ${e.message}", e)
+            onError(e.message ?: "Network error")
         }
         return null
     }

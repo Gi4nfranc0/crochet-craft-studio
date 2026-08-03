@@ -39,7 +39,7 @@ import com.example.model.CrochetTheme
 @Composable
 fun YarnPaletteFloatingControls(
     currentTheme: CrochetTheme,
-    showPaletteCard: Boolean,
+    showPaletteCard: Boolean, // Kept for API compatibility but will likely be hidden or simplified
     onTogglePalette: () -> Unit,
     onToggleCounter: () -> Unit,
     onChangeTheme: (CrochetTheme) -> Unit,
@@ -49,88 +49,21 @@ fun YarnPaletteFloatingControls(
         horizontalAlignment = Alignment.End,
         modifier = modifier
     ) {
-        // Mini Palette Card Popup
-        AnimatedVisibility(
-            visible = showPaletteCard,
-            enter = fadeIn(),
-            exit = fadeOut()
+        // Simplified Floating Counter/Calculator Button
+        FloatingActionButton(
+            onClick = onToggleCounter,
+            shape = CircleShape,
+            containerColor = currentTheme.mainColor,
+            contentColor = Color.White,
+            elevation = FloatingActionButtonDefaults.elevation(6.dp),
+            modifier = Modifier
+                .size(60.dp)
+                .border(3.dp, currentTheme.deepColor, CircleShape)
+                .testTag("fab_toggle_counter")
         ) {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = currentTheme.panelBgColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                modifier = Modifier
-                    .width(260.dp)
-                    .padding(bottom = 10.dp)
-                    .border(3.dp, currentTheme.mainColor, RoundedCornerShape(16.dp))
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp)
-                ) {
-                    CrochetTheme.entries.forEach { themeItem ->
-                        val isSelected = themeItem == currentTheme
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(themeItem.mainColor)
-                                .border(
-                                    width = if (isSelected) 3.dp else 0.dp,
-                                    color = if (isSelected) themeItem.deepColor else Color.Transparent,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable { onChangeTheme(themeItem) }
-                                .padding(vertical = 10.dp)
-                                .testTag("theme_button_${themeItem.name.lowercase()}")
-                        ) {
-                            Text(
-                                text = themeItem.displayName,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Hook Button (Stitch Counter)
-            FloatingActionButton(
-                onClick = onToggleCounter,
-                shape = RoundedCornerShape(14.dp),
-                containerColor = Color(0xCC181820),
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(4.dp),
-                modifier = Modifier
-                    .size(50.dp)
-                    .border(3.dp, currentTheme.mainColor, RoundedCornerShape(14.dp))
-                    .testTag("fab_toggle_counter")
-            ) {
-                Text(text = "🪡", fontSize = 22.sp)
-            }
-
-            // Palette Button
-            FloatingActionButton(
-                onClick = onTogglePalette,
-                shape = RoundedCornerShape(14.dp),
-                containerColor = Color(0xCC181820),
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(4.dp),
-                modifier = Modifier
-                    .size(50.dp)
-                    .border(3.dp, currentTheme.mainColor, RoundedCornerShape(14.dp))
-                    .testTag("fab_toggle_palette")
-            ) {
-                Text(text = "🎨", fontSize = 22.sp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(text = "🪡", fontSize = 24.sp)
+                Text(text = "CALC", fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

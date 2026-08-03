@@ -30,6 +30,7 @@ data class ActiveProjectState(
     val activeSectionKey: String,
     val rounds: List<PatternRoundEntity>,
     val materials: List<String>,
+    val checkedMaterials: Set<Int>,
     val theme: CrochetTheme
 )
 
@@ -68,6 +69,9 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
     private val _showStitchDictionary = MutableStateFlow(false)
     val showStitchDictionary: StateFlow<Boolean> = _showStitchDictionary.asStateFlow()
 
+    private val _showIntro = MutableStateFlow(true)
+    val showIntro: StateFlow<Boolean> = _showIntro.asStateFlow()
+
     private val _statusNotification = MutableStateFlow<String?>(null)
     val statusNotification: StateFlow<String?> = _statusNotification.asStateFlow()
 
@@ -91,6 +95,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
                 val projectId = repository.createProject(
                     title = sample.title,
                     sourceFileName = sample.sourceName,
+                    sourceFileUri = "",
                     themeName = sample.themeName,
                     materials = sample.materials,
                     sectionsMap = sample.sections
@@ -105,7 +110,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
 
     fun openProject(project: CrochetProjectEntity) {
         viewModelScope.launch {
-            SoundManager.playConfirm()
+            SoundManager.playConfirm(getApplication())
             repository.touchProjectLastOpened(project.id)
             val sections = repository.getSectionsForProject(project.id)
             val activeSectionKey = project.activeSectionKey.ifEmpty { sections.firstOrNull()?.sectionKey ?: "general" }
@@ -119,6 +124,11 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
                 project.materialsJson.split(",")
             } else listOf("Ganchillo recomendado", "Lana base")
 
+            val checkedMaterials = project.checkedMaterialsJson.split(",")
+                .filter { it.isNotEmpty() }
+                .mapNotNull { it.toIntOrNull() }
+                .toSet()
+
             val theme = CrochetTheme.fromName(project.themeName)
             _currentTheme.value = theme
             _stitchCount.value = project.savedStitchCount
@@ -129,16 +139,22 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
                 activeSectionKey = activeSectionKey,
                 rounds = rounds,
                 materials = materials,
+                checkedMaterials = checkedMaterials,
                 theme = theme
             )
         }
     }
 
     fun returnToPrepScreen() {
-        SoundManager.playBack()
+        SoundManager.playBack(getApplication())
         _activeProjectState.value = null
         _showStitchCounterHUD.value = false
         _showPaletteCard.value = false
+    }
+
+    fun dismissIntro() {
+        SoundManager.playMarimbaIntro(getApplication())
+        _showIntro.value = false
     }
 
     fun selectSectionTab(sectionKey: String) {
@@ -189,7 +205,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
     fun updateStitchCounter(deltaOrReset: Any) {
         when (deltaOrReset) {
             "R" -> {
-                SoundManager.playCozyPop()
+                SoundManager.playCozyPop() // Kept as is or update to support context if needed
                 _stitchCount.value = 0
             }
             10 -> {
@@ -197,7 +213,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
                 _stitchCount.value = _stitchCount.value + 10
             }
             else -> {
-                SoundManager.playWoodenClick()
+                SoundManager.playCounterClick(getApplication())
                 val delta = if (deltaOrReset is Int) deltaOrReset else 1
                 _stitchCount.value = maxOf(0, _stitchCount.value + delta)
             }
@@ -207,7 +223,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
     fun saveProgressToMemory() {
         val currentState = _activeProjectState.value ?: return
         viewModelScope.launch {
-            SoundManager.playPositive()
+            SoundManager.playPositive(getApplication())
             repository.updateProgress(
                 projectId = currentState.project.id,
                 count = _stitchCount.value,
@@ -268,12 +284,15 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
 
-                val parsedSections = PatternParser.parseRawText(result.rawPatternText)
-                val materials = result.materialsText.split("\n", ",").map { it.trim() }.filter { it.isNotEmpty() }
+                val parsedSections = result.sections.mapValues { (_, instructions) ->
+                    instructions.map { it.text to it.code }
+                }
+                val materials = result.materials
 
                 val projectId = repository.createProject(
                     title = if (result.title.isNotBlank() && result.title != "Patrón Analizado") result.title else "📂 $titleClean",
                     sourceFileName = fileName,
+                    sourceFileUri = uri.toString(),
                     themeName = _currentTheme.value.name,
                     materials = materials,
                     sectionsMap = parsedSections
@@ -281,7 +300,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
 
                 val newProject = repository.getProjectById(projectId)
                 if (newProject != null) {
-                    SoundManager.playPositive()
+                    SoundManager.playPositive(getApplication())
                     openProject(newProject)
                 }
                 showNotification("📂 Archivo importado y analizado: $fileName")
@@ -329,9 +348,28 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun toggleMaterialChecked(index: Int) {
+        val currentState = _activeProjectState.value ?: return
+        val currentChecked = currentState.checkedMaterials.toMutableSet()
+        if (currentChecked.contains(index)) {
+            currentChecked.remove(index)
+        } else {
+            currentChecked.add(index)
+        }
+        
+        _activeProjectState.value = currentState.copy(checkedMaterials = currentChecked)
+        
+        viewModelScope.launch {
+            repository.updateCheckedMaterials(
+                currentState.project.id, 
+                currentChecked.joinToString(",")
+            )
+        }
+    }
+
     fun createNewPattern(title: String, rawPatternText: String, materialsText: String) {
         viewModelScope.launch {
-            SoundManager.playPositive()
+            SoundManager.playPositive(getApplication())
             val parsedSections = PatternParser.parseRawText(rawPatternText)
             val materials = if (materialsText.isNotBlank()) {
                 materialsText.split("\n", ",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -342,6 +380,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
             val projectId = repository.createProject(
                 title = title.ifBlank { "Nuevo Patrón ✨" },
                 sourceFileName = "${title.lowercase().replace(" ", "_")}.pdf",
+                sourceFileUri = "",
                 themeName = _currentTheme.value.name,
                 materials = materials,
                 sectionsMap = parsedSections
@@ -369,7 +408,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
     fun updateProjectStatus(project: CrochetProjectEntity, newStatus: String) {
         viewModelScope.launch {
             repository.updateProjectStatus(project.id, newStatus)
-            SoundManager.playConfirm()
+            SoundManager.playConfirm(getApplication())
             val label = when (newStatus) {
                 "PAUSED" -> "⏸️ Proyecto Pausado"
                 "COMPLETED" -> "✅ ¡Proyecto Completado!"
@@ -415,7 +454,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
     fun analyzeVideoAndCreatePattern(videoUrlOrText: String, additionalNotes: String) {
         viewModelScope.launch {
             _isAnalyzingVideo.value = true
-            SoundManager.playHover()
+            SoundManager.playHover(getApplication())
             try {
                 val result = com.example.util.GeminiVideoAnalyzer.analyzeVideoInput(videoUrlOrText, additionalNotes)
 
@@ -427,12 +466,15 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
 
-                val parsedSections = PatternParser.parseRawText(result.rawPatternText)
-                val materials = result.materialsText.split("\n", ",").map { it.trim() }.filter { it.isNotEmpty() }
+                val parsedSections = result.sections.mapValues { (_, instructions) ->
+                    instructions.map { it.text to it.code }
+                }
+                val materials = result.materials
 
                 val projectId = repository.createProject(
                     title = result.title,
                     sourceFileName = if (videoUrlOrText.contains("youtu", ignoreCase = true)) "YouTube_Video.mp4" else "Contenido_Analizado",
+                    sourceFileUri = if (videoUrlOrText.startsWith("http")) videoUrlOrText else "",
                     themeName = _currentTheme.value.name,
                     materials = materials,
                     sectionsMap = parsedSections
@@ -440,7 +482,7 @@ class CrochetViewModel(application: Application) : AndroidViewModel(application)
 
                 val newProject = repository.getProjectById(projectId)
                 if (newProject != null) {
-                    SoundManager.playPositive()
+                    SoundManager.playPositive(getApplication())
                     openProject(newProject)
                 }
                 _showAnalyzeVideoDialog.value = false

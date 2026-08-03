@@ -16,6 +16,7 @@ class CrochetRepository(private val dao: CrochetDao) {
     suspend fun createProject(
         title: String,
         sourceFileName: String,
+        sourceFileUri: String = "",
         themeName: String,
         materials: List<String>,
         sectionsMap: Map<String, List<Pair<String, String>>> // sectionKey -> list of (instructionText, stitchCode)
@@ -25,6 +26,7 @@ class CrochetRepository(private val dao: CrochetDao) {
             CrochetProjectEntity(
                 title = title,
                 sourceFileName = sourceFileName,
+                sourceFileUri = sourceFileUri,
                 activeSectionKey = sectionsMap.keys.firstOrNull() ?: "general",
                 savedStitchCount = 0,
                 themeName = themeName,
@@ -70,6 +72,10 @@ class CrochetRepository(private val dao: CrochetDao) {
 
     suspend fun updateMaterials(projectId: Long, materials: List<String>) {
         dao.updateProjectMaterials(projectId, materials.joinToString(","))
+    }
+
+    suspend fun updateCheckedMaterials(projectId: Long, checkedJson: String) {
+        dao.updateCheckedMaterials(projectId, checkedJson)
     }
 
     suspend fun updateProjectStatus(projectId: Long, status: String) {

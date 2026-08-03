@@ -48,6 +48,9 @@ interface CrochetDao {
     @Query("UPDATE crochet_projects SET materialsJson = :materialsJson WHERE id = :projectId")
     suspend fun updateProjectMaterials(projectId: Long, materialsJson: String)
 
+    @Query("UPDATE crochet_projects SET checkedMaterialsJson = :checkedJson WHERE id = :projectId")
+    suspend fun updateCheckedMaterials(projectId: Long, checkedJson: String)
+
     @Query("UPDATE crochet_projects SET status = :status WHERE id = :projectId")
     suspend fun updateProjectStatus(projectId: Long, status: String)
 

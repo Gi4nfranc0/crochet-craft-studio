@@ -1,0 +1,5 @@
+- [x] Actualizar `SoundManager.kt` con la melodía de marimba
+- [x] Configurar el estado de la intro en `CrochetViewModel.kt`
+- [x] Crear el componente `IntroScreen.kt` en Compose
+- [x] Integrar la pantalla de intro en `MainActivity.kt`
+- [x] Verificar el funcionamiento y las animaciones

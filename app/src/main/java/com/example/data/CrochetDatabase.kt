@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         PatternSectionEntity::class,
         PatternRoundEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = false
 )
 abstract class CrochetDatabase : RoomDatabase() {
